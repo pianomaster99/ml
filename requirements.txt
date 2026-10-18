@@ -1,0 +1,16 @@
+datasets==5.0.1
+huggingface_hub==1.31.0
+matplotlib==3.11.2
+numpy==1.26.4
+pandas==3.0.5
+pyarrow==25.0.1
+safetensors==0.8.0
+tokenizers==0.23.2
+torch==2.8.0
+transformers==5.17.0
+
+# Financial data library
+yfinance==1.7.0
+
+# Google TimesFM models custom library
+timesfm==3.0.2
