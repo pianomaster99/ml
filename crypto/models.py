@@ -56,3 +56,10 @@ class Transformer(nn.Module):
 
         x = x[:, -1, :]
         return self.out(x)
+
+class RegressionTransformer(Transformer):
+    def __init__(self, input_size, d_model, nhead, num_blocks, seq_len):
+        super().__init__(input_size, 1, d_model, nhead, num_blocks, seq_len)
+
+    def forward(self, x):
+        return super().forward(x).squeeze(-1)

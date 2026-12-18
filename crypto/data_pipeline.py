@@ -78,9 +78,14 @@ def normalize_features(df):
 
     return (df - mean) / std.clip(lower=1e-8)
 
-# Takes in klines dataframe and uses open column to create labels
-def label(df, threshold: float, horizon: int):
-    prices = df["Open"]
+# Takes in klines dataframe and uses close column to create labels
+def categorical_label(df, threshold: float, horizon: int):
+    prices = df["Close"]
     returns = (prices.shift(-horizon) / prices - 1).iloc[:-horizon]
 
     return (returns > threshold).astype(int) - (returns < -threshold).astype(int)
+
+def continuous_label(df, horizon: int):
+    prices = df["Close"]
+    returns = (prices.shift(-horizon) / prices - 1).iloc[:-horizon]
+    return returns
