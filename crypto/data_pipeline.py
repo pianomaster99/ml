@@ -20,19 +20,31 @@ klines_columns = ["Open time",
 
 
 class BTCDataset(Dataset):
-    # Takes in klines dataframe and labels series
-    # Assumes klines df and labels series have matching indices
-    def __init__(self, df, labels, seq_len):
+    def __init__(self, df, labels, seq_len, regression=False):
         labels = labels.loc[labels.index.intersection(df.index)]
-        self.inputs = torch.from_numpy(df[["Open", "Close", "High", "Low", "Volume"]].loc[labels.index].to_numpy()).float()
-        self.outputs = torch.from_numpy(labels.to_numpy()) + 1
+
+        self.inputs = torch.from_numpy(
+            df[["Open", "Close", "High", "Low", "Volume"]]
+            .loc[labels.index].to_numpy()
+        ).float()
+
+        self.outputs = torch.from_numpy(labels.to_numpy())
+
+        if regression:
+            self.outputs = self.outputs.float()
+        else:
+            self.outputs = self.outputs.long() + 1
+
         self.seq_len = seq_len
 
     def __len__(self):
-        return len(self.outputs) - self.seq_len
+        return len(self.outputs) - self.seq_len + 1
 
     def __getitem__(self, idx):
-        return self.inputs[idx : idx + self.seq_len], self.outputs[idx + self.seq_len]
+        return (
+            self.inputs[idx : idx + self.seq_len],
+            self.outputs[idx + self.seq_len - 1]
+        )
 
 # Load klines from directory of zip files into pandas dataframe
 # Optionally choose the most recent num_files files to load
