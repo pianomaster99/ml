@@ -23,14 +23,16 @@ def test(model, criterion, dataloader, num_classes=3):
             predictions = outputs.argmax(dim=1)
 
             for i in range(num_classes):
-                correct[i] += ((predictions == labels) & (labels == i)).sum().item()
-                total[i] += (labels == i).sum().item()
+                correct[i] += ((predictions == labels) & (labels == i)).sum()
+                total[i] += (labels == i).sum()
 
-            total_loss += loss.item() * labels.size(0)
+            total_loss += loss.detach() * labels.size(0)
 
-    return correct, total, total_loss / sum(total)
+    correct = torch.stack(correct).tolist()
+    total = torch.stack(total).tolist()
+    return correct, total, total_loss.item() / sum(total)
 
-def train(model, train_loader, val_loader, num_epochs, plot_path=None):
+def train(model, train_loader, val_loader, num_epochs, plot_path=None, precision=torch.float32):
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"Training on {device}")
 
@@ -54,26 +56,27 @@ def train(model, train_loader, val_loader, num_epochs, plot_path=None):
             inputs = inputs.to(device)
             labels = labels.to(device)
 
-            optimizer.zero_grad()
+            optimizer.zero_grad(set_to_none=True)
 
-            outputs = model(inputs)
-
-            loss = criterion(outputs, labels)
+            with torch.autocast(
+                device_type=device.type,
+                dtype=precision,
+                enabled=(precision != torch.float32)
+            ):
+                outputs = model(inputs)
+                loss = criterion(outputs, labels)
 
             loss.backward()
-
             optimizer.step()
 
-            total_loss += loss.item() * labels.size(0)
+            total_loss += loss.detach().float() * labels.size(0)
 
             predictions = outputs.argmax(dim=1)
-            correct += (predictions == labels).sum().item()
+            correct += (predictions == labels).sum()
             total += labels.size(0)
 
-        
-
-        train_loss = total_loss / total
-        train_accuracy = correct / total
+        train_loss = total_loss.item() / total
+        train_accuracy = correct.item() / total
 
         val_correct, val_total, val_loss = test(model, criterion, val_loader)
 
