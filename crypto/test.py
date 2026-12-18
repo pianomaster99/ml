@@ -1,4 +1,4 @@
-from crypto.data_pipeline import label, transform_features
+from crypto.data_pipeline import label, transform_features, BTCDataset
 from pathlib import Path
 from torch.utils.data import Dataset, DataLoader, Subset
 import torch
@@ -13,21 +13,6 @@ df = pd.read_parquet(path / "parquet" / "all.parquet")
 labels = label(df, 0.0005, 1)
 df = transform_features(df)
 print(labels.value_counts(normalize=True))
-
-class BTCDataset(Dataset):
-    # Takes in klines dataframe and labels series
-    # Assumes klines df and labels series have matching indices
-    def __init__(self, df, labels, seq_len):
-        labels = labels.loc[labels.index.intersection(df.index)]
-        self.inputs = torch.from_numpy(df[["Open", "Close", "High", "Low", "Volume"]].loc[labels.index].to_numpy()).float()
-        self.outputs = torch.from_numpy(labels.to_numpy()) + 1
-        self.seq_len = seq_len
-
-    def __len__(self):
-        return len(self.outputs) - self.seq_len
-
-    def __getitem__(self, idx):
-        return self.inputs[idx : idx + self.seq_len], self.outputs[idx + self.seq_len]
 
 data = BTCDataset(df, labels, 15)
 

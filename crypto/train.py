@@ -17,16 +17,16 @@ def test_model(model, criterion, dataloader):
         for inputs, labels in dataloader:
             inputs = inputs.to(device)
             labels = labels.to(device)
-            
+
             outputs = model(inputs)
             loss = criterion(outputs, labels)
             predictions = outputs.argmax(dim=1)
 
             correct += (predictions == labels).sum().item()
             total += labels.size(0)
-            total_loss += loss
+            total_loss += loss.item() * labels.size(0)
 
-    return correct / total, total_loss / len(dataloader)
+    return correct / total, total_loss / total
 
 def train(model, train_loader, val_loader, num_epochs, plot_path=None):
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
