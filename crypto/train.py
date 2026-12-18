@@ -5,12 +5,12 @@ import torch.nn as nn
 import pandas as pd
 import matplotlib.pyplot as plt
 
-def test_model(model, criterion, dataloader):
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    model = model.to(device)
+def test(model, criterion, dataloader, num_classes=3):
+    device = next(model.parameters()).device
     model.eval()
-    correct = 0
-    total = 0
+
+    correct = [0] * num_classes
+    total = [0] * num_classes
     total_loss = 0
 
     with torch.no_grad():
@@ -22,11 +22,13 @@ def test_model(model, criterion, dataloader):
             loss = criterion(outputs, labels)
             predictions = outputs.argmax(dim=1)
 
-            correct += (predictions == labels).sum().item()
-            total += labels.size(0)
+            for i in range(num_classes):
+                correct[i] += ((predictions == labels) & (labels == i)).sum().item()
+                total[i] += (labels == i).sum().item()
+
             total_loss += loss.item() * labels.size(0)
 
-    return correct / total, total_loss / total
+    return correct, total, total_loss / sum(total)
 
 def train(model, train_loader, val_loader, num_epochs, plot_path=None):
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -73,10 +75,10 @@ def train(model, train_loader, val_loader, num_epochs, plot_path=None):
         train_loss = total_loss / total
         train_accuracy = correct / total
 
-        val_accuracy, val_loss = test_model(model, criterion, val_loader)
+        val_correct, val_total, val_loss = test(model, criterion, val_loader)
 
         train_losses.append(train_loss)
-        val_losses.append(val_loss)
+        val_losses.append(sum(val_correct), sum(val_total))
 
         print(
             f"Epoch {epoch + 1}/{num_epochs} | "

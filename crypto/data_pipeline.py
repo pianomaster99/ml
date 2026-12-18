@@ -2,6 +2,7 @@ import zipfile
 from pathlib import Path
 import pandas as pd
 import numpy as np
+from torch.utils.data import Dataset
 
 klines_columns = ["Open time", 
                   "Open", 
@@ -31,7 +32,6 @@ class BTCDataset(Dataset):
 
     def __getitem__(self, idx):
         return self.inputs[idx : idx + self.seq_len], self.outputs[idx + self.seq_len]
-
 
 # Load klines from directory of zip files into pandas dataframe
 # Optionally choose the most recent num_files files to load
