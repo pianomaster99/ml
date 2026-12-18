@@ -13,6 +13,7 @@ torchao==0.13.0
 rlcard
 rlcard[torch]
 torchvision
+google-colab-cli
 
 # Financial data library
 yfinance==1.7.0
