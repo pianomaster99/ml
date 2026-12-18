@@ -78,13 +78,13 @@ def train(model, train_loader, val_loader, num_epochs, plot_path=None):
         val_correct, val_total, val_loss = test(model, criterion, val_loader)
 
         train_losses.append(train_loss)
-        val_losses.append(sum(val_correct) / sum(val_total))
+        val_losses.append(val_loss)
 
         print(
             f"Epoch {epoch + 1}/{num_epochs} | "
             f"Loss: {train_loss:.4f} | "
             f"Train Accuracy: {train_accuracy:.4f} | "
-            f"Validation Accuracy: {val_accuracy:.4f}"
+            f"Validation Accuracy: {sum(val_correct) / sum(val_total):.4f}"
         )
     if plot_path:
         plt.xlabel("Num epochs")
