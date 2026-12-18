@@ -3,6 +3,7 @@ from pathlib import Path
 import pandas as pd
 import numpy as np
 from torch.utils.data import Dataset
+import torch
 
 klines_columns = ["Open time", 
                   "Open", 
