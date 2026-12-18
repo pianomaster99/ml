@@ -6,6 +6,8 @@ import pandas as pd
 import matplotlib.pyplot as plt
 
 def test_model(model, criterion, dataloader):
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    model = model.to(device)
     model.eval()
     correct = 0
     total = 0
@@ -13,6 +15,9 @@ def test_model(model, criterion, dataloader):
 
     with torch.no_grad():
         for inputs, labels in dataloader:
+            inputs = inputs.to(device)
+            labels = labels.to(device)
+            
             outputs = model(inputs)
             loss = criterion(outputs, labels)
             predictions = outputs.argmax(dim=1)
