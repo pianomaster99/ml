@@ -78,7 +78,7 @@ def train(model, train_loader, val_loader, num_epochs, plot_path=None):
         val_correct, val_total, val_loss = test(model, criterion, val_loader)
 
         train_losses.append(train_loss)
-        val_losses.append(sum(val_correct), sum(val_total))
+        val_losses.append(sum(val_correct) / sum(val_total))
 
         print(
             f"Epoch {epoch + 1}/{num_epochs} | "
