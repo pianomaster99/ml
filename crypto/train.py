@@ -32,14 +32,14 @@ def test(model, criterion, dataloader, num_classes=3):
     total = torch.stack(total).tolist()
     return correct, total, total_loss.item() / sum(total)
 
-def train(model, train_loader, val_loader, num_epochs, plot_path=None, precision=torch.float32):
+def train(model, optimizer, train_loader, val_loader, num_epochs, plot_path=None, precision=torch.float32):
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"Training on {device}")
 
     model = model.to(device)
 
     criterion = nn.CrossEntropyLoss()
-    optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
+    optimizer = optimizer(model.parameters(), lr=0.001)
 
     train_losses = []
     val_losses = []
