@@ -65,7 +65,6 @@ def train(
     model = model.to(device)
 
     criterion = nn.MSELoss() if regression else nn.CrossEntropyLoss()
-    optimizer = optimizer(model.parameters(), lr=lr)
 
     scaler = torch.amp.GradScaler(
         "cuda",
