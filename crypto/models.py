@@ -1,5 +1,6 @@
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 
 class LSTM(nn.Module):
     def __init__(self, input_size, hidden_size, output_size, num_layers):
@@ -63,3 +64,15 @@ class RegressionTransformer(Transformer):
 
     def forward(self, x):
         return super().forward(x).squeeze(-1)
+
+class GaussianTransformer(Transformer):
+    def __init__(self, input_size, d_model, nhead, num_blocks, seq_len):
+        super().__init__(input_size, 2, d_model, nhead, num_blocks, seq_len)
+
+    def forward(self, x):
+        outputs = super().forward(x)
+
+        mean = outputs[:, 0]
+        variance = F.softplus(outputs[:, 1]) + 1e-8
+
+        return mean, variance
