@@ -23,6 +23,8 @@ class BTCDataset(Dataset):
     def __init__(self, df, labels, seq_len, regression=False):
         labels = labels.loc[labels.index.intersection(df.index)]
 
+        self.index = labels.index
+
         self.inputs = torch.from_numpy(
             df[["Open", "Close", "High", "Low", "Volume"]]
             .loc[labels.index].to_numpy()
@@ -36,6 +38,10 @@ class BTCDataset(Dataset):
             self.outputs = self.outputs.long() + 1
 
         self.seq_len = seq_len
+
+    @property
+    def target_index(self):
+        return self.index[self.seq_len - 1:]
 
     def __len__(self):
         return len(self.outputs) - self.seq_len + 1
