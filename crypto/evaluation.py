@@ -1,10 +1,12 @@
-"""Evaluation metrics for a BTCUSDT return-regression model."""
+"""Evaluation metrics for return-regression models."""
 
 import numpy as np
 import pandas as pd
 import torch
 from scipy.stats import rankdata
 
+
+# ==================== Correlation Metrics ====================
 
 def pearson(x, y):
     """Calculate Pearson correlation."""
@@ -28,11 +30,7 @@ def spearman(x, y):
 
 
 def daily_ic(df):
-    """Calculate Spearman IC separately for each calendar day.
-
-    The DataFrame must have a DatetimeIndex and columns
-    named 'prediction' and 'label'.
-    """
+    """Calculate IC separately for each calendar day."""
     ics = {}
 
     for date, day in df.groupby(df.index.date):
@@ -43,6 +41,8 @@ def daily_ic(df):
 
     return pd.Series(ics, name="IC", dtype=float)
 
+
+# ==================== Directional Metrics ====================
 
 def directional_wins(predictions, labels):
     """Return a Boolean array indicating correct nonzero directions."""
@@ -57,20 +57,31 @@ def directional_accuracy(predictions, labels):
     return float(directional_wins(predictions, labels).mean())
 
 
-def winning_ratio(predictions, labels, threshold):
-    """Calculate winning ratio for predictions exceeding a threshold.
+def winning_ratio(predictions, labels, threshold, confidence=None):
+    """Calculate winning ratio above a confidence threshold.
 
-    Only predictions satisfying abs(prediction) > threshold
-    are considered.
+    If confidence is None, use absolute predicted returns.
     """
     predictions = np.asarray(predictions).reshape(-1)
     labels = np.asarray(labels).reshape(-1)
 
-    mask = np.abs(predictions) > threshold
+    if confidence is None:
+        confidence = np.abs(predictions)
+    else:
+        confidence = np.asarray(confidence).reshape(-1)
+
+    if (
+        predictions.size == 0
+        or predictions.size != labels.size
+        or predictions.size != confidence.size
+    ):
+        raise ValueError("Predictions, labels and confidence must align.")
+
+    mask = confidence > threshold
 
     wins = directional_wins(
         predictions[mask],
-        labels[mask]
+        labels[mask],
     )
 
     num_trades = int(mask.sum())
@@ -87,13 +98,59 @@ def winning_ratio(predictions, labels, threshold):
     }
 
 
+# ==================== Prediction Functions ====================
+
+def regression_prediction(outputs):
+    """Extract predicted returns from a regression model."""
+    return outputs.reshape(-1)
+
+
+def gaussian_prediction(outputs):
+    """Extract predicted mean from a Gaussian model."""
+    mean, variance = outputs
+
+    return mean.reshape(-1)
+
+
+# ==================== Confidence Functions ====================
+
+def regression_confidence(outputs):
+    """Use absolute predicted returns as confidence."""
+    return regression_prediction(outputs).abs()
+
+
+def gaussian_confidence(outputs, label_mean=0.0, label_std=1.0):
+    """Calculate directional confidence under a Gaussian assumption."""
+    mean, variance = outputs
+
+    mean = mean.reshape(-1).float()
+    variance = variance.reshape(-1).float()
+
+    if label_std <= 0:
+        raise ValueError("Label standard deviation must be positive.")
+
+    # Convert back to return space if labels were standardized
+    mean = mean * label_std + label_mean
+    variance = variance * label_std**2
+
+    if torch.any(variance <= 0):
+        raise ValueError("Predicted variance must be positive.")
+
+    std = variance.sqrt()
+
+    return torch.special.ndtr(mean.abs() / std)
+
+
+# ==================== Regression Metrics ====================
+
 def metrics_from_returns(
     predictions,
     labels,
     percentiles=(75, 90, 95, 99),
     timestamps=None,
+    confidence=None,
 ):
-    """Calculate evaluation metrics from predicted and actual returns."""
+    """Calculate metrics from predicted and actual returns."""
 
     predictions = np.asarray(
         predictions, dtype=np.float64
@@ -124,17 +181,45 @@ def metrics_from_returns(
         "percentiles": {},
     }
 
-    # Winning ratio at different confidence percentiles
-    confidence = np.abs(predictions)
+    # Winning ratios ranked by absolute predicted return
+    absolute_returns = np.abs(predictions)
 
     for p in percentiles:
-        threshold = np.percentile(confidence, p)
+        threshold = np.percentile(absolute_returns, p)
 
         results["percentiles"][p] = winning_ratio(
             predictions,
             labels,
             threshold,
         )
+
+    # Winning ratios ranked by custom confidence
+    if confidence is not None:
+        confidence = np.asarray(
+            confidence, dtype=np.float64
+        ).reshape(-1)
+
+        if confidence.size != predictions.size:
+            raise ValueError(
+                "Each prediction must have a confidence score."
+            )
+
+        if not np.isfinite(confidence).all():
+            raise ValueError(
+                "Confidence scores must be finite."
+            )
+
+        results["confidence_percentiles"] = {}
+
+        for p in percentiles:
+            threshold = np.percentile(confidence, p)
+
+            results["confidence_percentiles"][p] = winning_ratio(
+                predictions,
+                labels,
+                threshold,
+                confidence=confidence,
+            )
 
     # Daily IC metrics
     if timestamps is not None:
@@ -162,6 +247,7 @@ def metrics_from_returns(
         results["daily_ic"] = ics
         results["ic_mean"] = ic_mean
         results["ic_std"] = ic_std
+
         results["icir"] = (
             ic_mean / ic_std if ic_std > 0 else np.nan
         )
@@ -169,27 +255,25 @@ def metrics_from_returns(
     return results
 
 
-def evaluate(
+# ==================== Regression Evaluation ====================
+
+def regression_evaluate(
     model,
     dataloader,
     *,
+    prediction_fn=regression_prediction,
+    confidence_fn=None,
     output_to_return=None,
     label_to_return=None,
     percentiles=(75, 90, 95, 99),
     timestamps=None,
 ):
-    """Run a PyTorch model on a validation/test DataLoader.
+    """Evaluate a regression model on a validation/test DataLoader.
 
-    The DataLoader must yield (inputs, labels).
+    prediction_fn extracts one predicted return per sample.
+    confidence_fn optionally extracts one confidence score per sample.
 
-    Both outputs and labels must have shape (batch_size,)
-    or (batch_size, 1).
-
-    If targets were normalized, supply the corresponding
-    inverse transformations.
-
-    Timestamps must be datetime-like values corresponding
-    to predictions in the exact order yielded by the DataLoader.
+    Timestamps must correspond to the exact DataLoader sample order.
     """
 
     device = next(model.parameters()).device
@@ -198,44 +282,71 @@ def evaluate(
 
     all_predictions = []
     all_labels = []
+    all_confidence = []
 
     with torch.no_grad():
         for inputs, labels in dataloader:
             inputs = inputs.to(device)
+
+            # Raw model outputs
             outputs = model(inputs)
 
-            if outputs.ndim not in (1, 2) or (
-                outputs.ndim == 2 and outputs.shape[1] != 1
+            # Extract predicted returns
+            predictions = prediction_fn(outputs)
+
+            batch_size = inputs.size(0)
+
+            if predictions.shape not in (
+                (batch_size,),
+                (batch_size, 1),
             ):
                 raise ValueError(
                     "Expected one scalar prediction per sample."
                 )
 
-            if labels.ndim not in (1, 2) or (
-                labels.ndim == 2 and labels.shape[1] != 1
+            if labels.shape not in (
+                (batch_size,),
+                (batch_size, 1),
             ):
                 raise ValueError(
                     "Expected one scalar label per sample."
                 )
 
-            if outputs.shape[0] != labels.shape[0]:
-                raise ValueError(
-                    "Prediction and label batch sizes must match."
-                )
-
             all_predictions.append(
-                outputs.reshape(-1).cpu().double().numpy()
+                predictions.reshape(-1).cpu().double().numpy()
             )
 
             all_labels.append(
                 labels.reshape(-1).cpu().double().numpy()
             )
 
+            # Extract model-specific confidence
+            if confidence_fn is not None:
+                confidence = confidence_fn(outputs)
+
+                if confidence.shape not in (
+                    (batch_size,),
+                    (batch_size, 1),
+                ):
+                    raise ValueError(
+                        "Expected one confidence score per sample."
+                    )
+
+                all_confidence.append(
+                    confidence.reshape(-1).cpu().double().numpy()
+                )
+
     if not all_predictions:
         raise ValueError("The DataLoader is empty.")
 
     predictions = np.concatenate(all_predictions)
     labels = np.concatenate(all_labels)
+
+    confidence = (
+        np.concatenate(all_confidence)
+        if confidence_fn is not None
+        else None
+    )
 
     # Convert predictions and labels back to return space
     if output_to_return is not None:
@@ -244,20 +355,47 @@ def evaluate(
     if label_to_return is not None:
         labels = label_to_return(labels)
 
+    # Calculate metrics
     results = metrics_from_returns(
         predictions,
         labels,
         percentiles=percentiles,
         timestamps=timestamps,
+        confidence=confidence,
     )
 
-    print_evaluation(results)
+    print_regression_evaluation(results)
 
     return results
 
 
-def print_evaluation(results):
-    """Print evaluation metrics."""
+# ==================== Printing ====================
+
+def print_winning_ratios(stats, threshold_name):
+    """Print a table of percentile-based winning ratios."""
+
+    print(
+        f"{'Percentile':>10} | "
+        f"{threshold_name:>18} | "
+        f"{'Samples':>10} | "
+        f"{'Coverage':>9} | "
+        f"{'Win ratio':>9}"
+    )
+
+    print("-" * 70)
+
+    for p, values in stats.items():
+        print(
+            f"{p:>10g} | "
+            f"{values['threshold']:>18.6%} | "
+            f"{values['num_trades']:>10,} | "
+            f"{values['coverage']:>9.2%} | "
+            f"{values['winning_ratio']:>9.2%}"
+        )
+
+
+def print_regression_evaluation(results):
+    """Print regression evaluation metrics."""
 
     print(f"Pearson correlation:    {results['correlation']:.6f}")
     print(f"Pooled IC:              {results['ic']:.6f}")
@@ -273,22 +411,20 @@ def print_evaluation(results):
         print(f"ICIR:                   {results['icir']:.6f}")
 
     print()
+    print("Winning ratios by absolute predicted return")
+    print()
 
-    print(
-        f"{'Percentile':>10} | "
-        f"{'|Return| threshold':>18} | "
-        f"{'Samples':>10} | "
-        f"{'Coverage':>9} | "
-        f"{'Win ratio':>9}"
+    print_winning_ratios(
+        results["percentiles"],
+        "|Return| threshold",
     )
 
-    print("-" * 70)
+    if "confidence_percentiles" in results:
+        print()
+        print("Winning ratios by custom confidence")
+        print()
 
-    for p, stats in results["percentiles"].items():
-        print(
-            f"{p:>10g} | "
-            f"{stats['threshold']:>18.6%} | "
-            f"{stats['num_trades']:>10,} | "
-            f"{stats['coverage']:>9.2%} | "
-            f"{stats['winning_ratio']:>9.2%}"
+        print_winning_ratios(
+            results["confidence_percentiles"],
+            "Confidence threshold",
         )

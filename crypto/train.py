@@ -3,6 +3,7 @@ from pathlib import Path
 import torch
 import torch.nn as nn
 import matplotlib.pyplot as plt
+import time
 
 
 # ==================== Grading Functions ====================
@@ -109,6 +110,7 @@ def train(
     val_accuracies = []
 
     for epoch in range(num_epochs):
+        start_time = time.perf_counter()
 
         total_loss = torch.zeros((), device=device)
 
@@ -167,12 +169,15 @@ def train(
         train_accuracies.append(train_accuracy)
         val_accuracies.append(val_accuracy)
 
+        elapsed = time.perf_counter() - start_time
+
         print(
             f"Epoch {epoch + 1}/{num_epochs} | "
             f"Train Loss: {train_loss:.6f} | "
             f"Validation Loss: {val_loss:.6f} | "
             f"Train Accuracy: {train_accuracy:.4f} | "
-            f"Validation Accuracy: {val_accuracy:.4f}"
+            f"Validation Accuracy: {val_accuracy:.4f} | "
+            f"Time: {elapsed:.2f}s"
         )
 
     # Plot training and validation losses
