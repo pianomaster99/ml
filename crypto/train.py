@@ -50,6 +50,7 @@ def test(model, criterion, dataloader, num_classes=3, regression=False):
 def train(
     model,
     optimizer,
+    criterion,
     train_loader,
     val_loader,
     num_epochs,
@@ -63,8 +64,6 @@ def train(
     print(f"Training on {device}")
 
     model = model.to(device)
-
-    criterion = nn.MSELoss() if regression else nn.CrossEntropyLoss()
 
     scaler = torch.amp.GradScaler(
         "cuda",
