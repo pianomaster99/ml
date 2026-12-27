@@ -109,7 +109,6 @@ def test(model, criterion, dataloader, grade):
 
     return accuracy, average_loss
 
-
 # ==================== Training ====================
 
 def train(
