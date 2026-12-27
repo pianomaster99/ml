@@ -88,7 +88,6 @@ def train(
     train_loader,
     val_loader,
     num_epochs,
-    plot_path=None,
     precision=torch.float32,
 ):
     device = next(model.parameters()).device
@@ -103,17 +102,18 @@ def train(
         )
     )
 
-    train_losses = []
-    val_losses = []
-
-    train_accuracies = []
-    val_accuracies = []
+    history = {
+        "train_losses": [],
+        "val_losses": [],
+        "train_accuracies": [],
+        "val_accuracies": [],
+        "epoch_times": [],
+    }
 
     for epoch in range(num_epochs):
         start_time = time.perf_counter()
 
         total_loss = torch.zeros((), device=device)
-
         correct = torch.zeros(
             (), device=device, dtype=torch.long
         )
@@ -163,13 +163,13 @@ def train(
             grade,
         )
 
-        train_losses.append(train_loss)
-        val_losses.append(val_loss)
-
-        train_accuracies.append(train_accuracy)
-        val_accuracies.append(val_accuracy)
-
         elapsed = time.perf_counter() - start_time
+
+        history["train_losses"].append(train_loss)
+        history["val_losses"].append(val_loss)
+        history["train_accuracies"].append(train_accuracy)
+        history["val_accuracies"].append(val_accuracy)
+        history["epoch_times"].append(elapsed)
 
         print(
             f"Epoch {epoch + 1}/{num_epochs} | "
@@ -180,30 +180,41 @@ def train(
             f"Time: {elapsed:.2f}s"
         )
 
-    # Plot training and validation losses
+    return history
+
+def plot_history(history, plot_path=None, metric="loss"):
+    if metric == "loss":
+        train_values = history["train_losses"]
+        val_values = history["val_losses"]
+
+    elif metric == "accuracy":
+        train_values = history["train_accuracies"]
+        val_values = history["val_accuracies"]
+
+    else:
+        raise ValueError("Metric must be 'loss' or 'accuracy'.")
+
+    epochs = range(1, len(train_values) + 1)
+
+    fig, ax = plt.subplots(figsize=(10, 5))
+
+    ax.plot(epochs, train_values, label="Train")
+    ax.plot(epochs, val_values, label="Validation")
+
+    ax.set_xlabel("Epoch")
+    ax.set_ylabel(metric.capitalize())
+    ax.set_title(f"Training vs Validation {metric.capitalize()}")
+
+    ax.legend()
+    ax.grid(alpha=0.3)
+
+    fig.tight_layout()
+
     if plot_path is not None:
         plot_path = Path(plot_path)
         plot_path.parent.mkdir(parents=True, exist_ok=True)
 
-        epochs = range(1, num_epochs + 1)
+        fig.savefig(plot_path, dpi=150)
 
-        plt.figure()
-
-        plt.xlabel("Epoch")
-        plt.ylabel("Loss")
-
-        plt.plot(epochs, train_losses, label="Train")
-        plt.plot(epochs, val_losses, label="Validation")
-
-        plt.title("Training vs Validation Loss")
-        plt.legend()
-        plt.tight_layout()
-        plt.savefig(plot_path)
-        plt.close()
-
-    return {
-        "train_losses": train_losses,
-        "val_losses": val_losses,
-        "train_accuracies": train_accuracies,
-        "val_accuracies": val_accuracies,
-    }
+    plt.show()
+    plt.close(fig)
