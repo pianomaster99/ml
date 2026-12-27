@@ -42,6 +42,30 @@ def gaussian_loss(outputs, labels):
         variance.reshape(-1)
     )
 
+import torch.nn.functional as F
+
+def directional_loss(outputs, labels, temperature=1.0):
+    outputs = outputs.reshape(-1)
+    labels = labels.reshape(-1)
+
+    margin = outputs * labels.sign() / temperature
+
+    losses = F.softplus(-margin)
+
+    # Ignore exactly zero realized returns
+    mask = labels != 0
+
+    return (losses * mask).sum() / mask.sum().clamp_min(1)
+
+
+def combined_loss(outputs, labels, weight=0.1):
+    outputs = outputs.reshape(-1)
+    labels = labels.reshape(-1)
+
+    mse = F.mse_loss(outputs, labels)
+    direction = directional_loss(outputs, labels)
+
+    return mse + weight * direction
 
 # ==================== Testing ====================
 

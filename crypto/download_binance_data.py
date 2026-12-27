@@ -29,7 +29,7 @@ def download_data(input_dir, output_dir, prefix, month, year, end_month, end_yea
         response = requests.get(URL)
         cresponse = requests.get(URL + ".CHECKSUM")
         if (response.status_code != 200 or cresponse.status_code != 200):
-            print(URL + ": " + response.status_code)
+            print(URL + ": " + str(response.status_code))
         else:
             checksum = hashlib.sha256(response.content).hexdigest()
             if (checksum != cresponse.content.decode('utf-8').split()[0]):
