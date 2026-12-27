@@ -121,6 +121,7 @@ def train(
     val_loader,
     num_epochs,
     precision=torch.float32,
+    scheduler=None
 ):
     device = next(model.parameters()).device
 
@@ -144,6 +145,8 @@ def train(
 
     for epoch in range(num_epochs):
         start_time = time.perf_counter()
+
+        lr = optimizer.param_groups[0]["lr"]
 
         total_loss = torch.zeros((), device=device)
         correct = torch.zeros(
@@ -203,6 +206,9 @@ def train(
             grade,
         )
 
+        if scheduler is not None:
+            scheduler.step()
+
         elapsed = time.perf_counter() - start_time
 
         history["train_losses"].append(train_loss)
@@ -217,6 +223,7 @@ def train(
             f"Validation Loss: {val_loss:.6f} | "
             f"Train Accuracy: {train_accuracy:.4f} | "
             f"Validation Accuracy: {val_accuracy:.4f} | "
+            f"LR: {lr:.8f} | "
             f"Time: {elapsed:.2f}s"
         )
 
