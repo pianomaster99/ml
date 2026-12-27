@@ -67,6 +67,14 @@ def combined_loss(outputs, labels, weight=0.1):
 
     return mse + weight * direction
 
+def gaussian_combined_loss(outputs, labels, weight=0.1):
+    mean, variance = outputs
+
+    nll = gaussian_loss(outputs, labels)
+    direction = directional_loss(mean, labels)
+
+    return nll + weight * direction
+
 # ==================== Testing ====================
 
 def test(model, criterion, dataloader, grade):
