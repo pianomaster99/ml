@@ -2,6 +2,7 @@ from pathlib import Path
 
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 import matplotlib.pyplot as plt
 import time
 
@@ -24,56 +25,94 @@ def gaussian_grade(outputs, labels):
     return regression_grade(mean, labels)
 
 
-# ==================== Loss Functions ====================
+# ==================== Primitive Losses ====================
 
 def regression_loss(outputs, labels):
-    return nn.functional.mse_loss(
-        outputs.reshape(-1),
-        labels.reshape(-1)
+    return F.mse_loss(
+        outputs.reshape(-1).float(),
+        labels.reshape(-1).float(),
     )
 
 
 def gaussian_loss(outputs, labels):
     mean, variance = outputs
 
-    return nn.functional.gaussian_nll_loss(
-        mean.reshape(-1),
-        labels.reshape(-1),
-        variance.reshape(-1)
+    return F.gaussian_nll_loss(
+        mean.reshape(-1).float(),
+        labels.reshape(-1).float(),
+        variance.reshape(-1).float(),
     )
 
-import torch.nn.functional as F
 
 def directional_loss(outputs, labels, temperature=1.0):
-    outputs = outputs.reshape(-1)
-    labels = labels.reshape(-1)
+    outputs = outputs.reshape(-1).float()
+    labels = labels.reshape(-1).float()
 
     margin = outputs * labels.sign() / temperature
 
     losses = F.softplus(-margin)
 
-    # Ignore exactly zero realized returns
     mask = labels != 0
 
-    return (losses * mask).sum() / mask.sum().clamp_min(1)
+    return (
+        (losses * mask).sum()
+        / mask.sum().clamp_min(1)
+    )
 
 
-def combined_loss(outputs, labels, weight=0.1):
-    outputs = outputs.reshape(-1)
-    labels = labels.reshape(-1)
-
-    mse = F.mse_loss(outputs, labels)
-    direction = directional_loss(outputs, labels)
-
-    return mse + weight * direction
-
-def gaussian_combined_loss(outputs, labels, weight=0.1):
+def variance_loss(outputs, labels):
     mean, variance = outputs
 
-    nll = gaussian_loss(outputs, labels)
-    direction = directional_loss(mean, labels)
+    return F.gaussian_nll_loss(
+        mean.detach().reshape(-1).float(),
+        labels.reshape(-1).float(),
+        variance.reshape(-1).float(),
+    )
 
-    return nll + weight * direction
+
+def correlation_loss(outputs, labels, eps=1e-8):
+    x = outputs.reshape(-1).float()
+    y = labels.reshape(-1).float()
+
+    x = x - x.mean()
+    y = y - y.mean()
+
+    denominator = (
+        x.norm() * y.norm()
+    ).clamp_min(eps)
+
+    return 1 - torch.dot(x, y) / denominator
+
+
+# ==================== Loss Wrappers ====================
+
+def mean_only(loss_fn):
+    """Apply a loss function only to the Gaussian mean."""
+
+    def loss(outputs, labels):
+        mean, variance = outputs
+        return loss_fn(mean, labels)
+
+    return loss
+
+
+def combine_losses(*losses):
+    """Combine arbitrary weighted loss functions.
+
+    Each argument must be a tuple of (loss_function, weight).
+    """
+
+    if not losses:
+        raise ValueError("At least one loss function is required.")
+
+    def combined(outputs, labels):
+        return sum(
+            weight * loss_fn(outputs, labels)
+            for loss_fn, weight in losses
+        )
+
+    return combined
+
 
 # ==================== Testing ====================
 
