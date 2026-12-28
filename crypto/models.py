@@ -144,7 +144,7 @@ class GaussianTransformer(Transformer):
     ):
         super().__init__(
             input_size,
-            None,
+            1,
             d_model,
             nhead,
             num_blocks,
@@ -162,30 +162,12 @@ class GaussianTransformer(Transformer):
 
         self.min_variance = min_variance
 
-        # Expected return prediction head
-        self.mean_head = nn.Sequential(
-            nn.Linear(d_model, d_model),
-            nn.GELU(),
-            nn.Linear(d_model, 1),
-        )
-
-        # Variance prediction head
         self.variance_head = nn.Sequential(
             nn.Linear(d_model, d_model),
             nn.GELU(),
             nn.Linear(d_model, 1),
         )
 
-        # Initialize expected returns near zero
-        nn.init.normal_(
-            self.mean_head[-1].weight,
-            mean=0.0,
-            std=0.01,
-        )
-
-        nn.init.zeros_(self.mean_head[-1].bias)
-
-        # Initialize variance near initial_variance
         nn.init.normal_(
             self.variance_head[-1].weight,
             mean=0.0,
@@ -194,7 +176,6 @@ class GaussianTransformer(Transformer):
 
         target = initial_variance - min_variance
 
-        # Numerically stable inverse softplus
         variance_bias = target + math.log(-math.expm1(-target))
 
         nn.init.constant_(
@@ -205,7 +186,7 @@ class GaussianTransformer(Transformer):
     def forward(self, x):
         hidden = self.encode(x)
 
-        mean = self.mean_head(hidden).squeeze(-1)
+        mean = self.out(hidden).squeeze(-1)
 
         variance = (
             F.softplus(
